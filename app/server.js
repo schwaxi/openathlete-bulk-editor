@@ -462,7 +462,7 @@ async function handle(req, res) {
 
   // --- Namen aus Garmin übernehmen -----------------------------------------
   if (p === '/api/names/status' && req.method === 'GET') {
-    return send(res, 200, nameSync.status());
+    return send(res, 200, await nameSync.status());
   }
   if (p === '/api/names/settings' && req.method === 'PUT') {
     try {
@@ -475,7 +475,10 @@ async function handle(req, res) {
   if (nm && req.method === 'POST') {
     try {
       const body = await readBody(req);
-      if (nm[1] === 'preview') return send(res, 200, nameSync.preview(session, body));
+      if (nm[1] === 'preview') {
+        await nameSync.refresh();
+        return send(res, 200, nameSync.preview(session, body));
+      }
       if (nm[1] === 'apply') return send(res, 200, nameSync.apply(session, body));
       return send(res, 200, nameSync.cancel());
     } catch (e) {

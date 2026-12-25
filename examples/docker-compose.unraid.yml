@@ -162,6 +162,9 @@ services:
       OA_API_URL: http://api:3000
       DATA_DIR: /data
       PORT: 8080
+      GARMIN_GATEWAY_URL: http://garmin-gateway:8080
+      GARMIN_GATEWAY_TOKEN: ${GARMIN_GATEWAY_TOKEN:?GARMIN_GATEWAY_TOKEN in .env setzen}
+      GARMIN_ACCOUNT: ${GARMIN_ACCOUNT:-default}
     volumes:
       - /mnt/user/appdata/openathlete-editor/app:/app:ro
       - /mnt/user/appdata/openathlete-editor/data:/data
@@ -173,7 +176,10 @@ services:
     restart: unless-stopped
     networks:
       - openathlete-network
+      - garmin-net
 
 networks:
   openathlete-network:
     driver: bridge
+  garmin-net:
+    external: true

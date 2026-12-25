@@ -63,8 +63,7 @@ beim Service `editor` in der Compose-Datei an.
 
 Im Docker Compose Manager beim Stack `openathlete` → *Edit Stack* → *Compose File*
 den kompletten Inhalt durch [`examples/docker-compose.unraid.yml`](examples/docker-compose.unraid.yml) ersetzen.
-Gegenüber deiner bisherigen Datei ist nur der Block `editor:` dazugekommen.
-Prüf vorher, ob die Pfade bei `postgres` und `redis` zu deinen bisherigen passen.
+Gegenüber deiner bisherigen Datei sind der Block `editor:` (mit Gateway-Variablen und dem Netz `garmin-net`) und das externe Netz `garmin-net` dazugekommen. Prüf vorher, ob die Pfade bei `postgres` und `redis` zu deinen bisherigen passen.
 
 ### Alternative: fertiges Image von GitHub (ohne Dateien kopieren)
 
@@ -76,6 +75,9 @@ Block `editor:` sieht so aus:
     image: ghcr.io/schwaxi/openathlete-bulk-editor:latest
     environment:
       OA_API_URL: http://api:3000
+      GARMIN_GATEWAY_URL: http://garmin-gateway:8080
+      GARMIN_GATEWAY_TOKEN: ${GARMIN_GATEWAY_TOKEN:?}
+      GARMIN_ACCOUNT: ${GARMIN_ACCOUNT:-default}
     volumes:
       - /mnt/user/appdata/openathlete-editor/data:/data
     ports:
@@ -86,6 +88,23 @@ Block `editor:` sieht so aus:
     restart: unless-stopped
     networks:
       - openathlete-network
+      - garmin-net
+```
+
+Dazu am Ende der Compose-Datei das externe Netz ergänzen (einmalig auf dem Server `docker network create garmin-net`):
+
+```yaml
+networks:
+  openathlete-network:
+    driver: bridge
+  garmin-net:
+    external: true
+```
+
+Und in der `.env` des Stacks dasselbe `GARMIN_GATEWAY_TOKEN` wie im [Garmin Gateway](https://github.com/schwaxi/garmin-gateway) setzen:
+
+```env
+GARMIN_GATEWAY_TOKEN=dasselbe-token-wie-im-gateway
 ```
 
 Updates holt dann „Update Stack“ automatisch mit, wie bei OpenAthlete selbst.
@@ -141,9 +160,9 @@ Mit dieser Funktion reicht es, Namen **nur in Garmin** zu ändern.
 
 1. Unter *Garmin-Import → Namen aus Garmin übernehmen* den **Garmin Personal API Key**
    eintragen, also denselben wie in OpenAthlete unter *Settings → Connectors → Garmin*.
-   Beim Speichern prüft der Editor den Key direkt bei Garmin. OpenAthlete speichert den
-   Key verschlüsselt und gibt ihn nicht heraus, darum braucht ihn der Editor selbst.
-   Er liegt in `data/garmin-key.json` auf deinem Server.
+   Der Key wird im [Garmin Gateway](https://github.com/schwaxi/garmin-gateway) gespeichert und dort sofort
+   bei Garmin geprüft. Der Editor selbst speichert keinen Key mehr (`data/garmin-key.json` wird nicht mehr
+   verwendet und kann gelöscht werden).
 2. Einmal **Unterschiede suchen** (ohne „Von“ = ganzer Bestand). Der Editor zeigt eine
    Liste „Jetzt in OpenAthlete → Name in Garmin“. Was du anhakst, wird übernommen.
 3. Ab dann gleicht **Neue Aktivitäten holen** jedes Mal auch die Namen der letzten 30 Tage

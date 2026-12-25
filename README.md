@@ -46,7 +46,8 @@ bulk-edit your activities and import your full Garmin history.
 
 **Activity names from Garmin**
 - OpenAthlete only takes the Garmin name at import time; this keeps names in sync when you rename in Garmin Connect
-- Queries Garmin's activity list directly with your Garmin Personal API key (stored in `data/garmin-key.json`), matched by start time
+- Queries the activity list through the [Garmin Gateway](https://github.com/schwaxi/garmin-gateway) (the gateway holds
+your Garmin Personal API key and reads Garmin's official Personal API), matched by start time
 - Only names changed in Garmin are applied; names you changed in OpenAthlete are kept
 - Preview list for the whole history, plus automatic sync of the last N days on "Fetch new activities"
 - Split multisport legs keep their suffix ("New name – Bike")
@@ -68,8 +69,9 @@ Your password is only used to obtain a token and is never stored. Tokens are kep
 
 ## Installation
 
-The editor runs as an additional container in your OpenAthlete Docker Compose stack
-and talks to the API container over the internal network.
+The activity names feature talks to the [Garmin Gateway](https://github.com/schwaxi/garmin-gateway), which must run
+as a container in the same Docker network `garmin-net` (create it once with `docker network create garmin-net`).
+The gateway holds your Garmin Personal API key; the editor only gets the gateway URL, a shared token and the account name.
 
 Add this service to your OpenAthlete `docker-compose.yml`:
 
@@ -78,6 +80,9 @@ Add this service to your OpenAthlete `docker-compose.yml`:
     image: ghcr.io/schwaxi/openathlete-bulk-editor:latest
     environment:
       OA_API_URL: http://api:3000
+      GARMIN_GATEWAY_URL: http://garmin-gateway:8080
+      GARMIN_GATEWAY_TOKEN: ${GARMIN_GATEWAY_TOKEN:?}
+      GARMIN_ACCOUNT: ${GARMIN_ACCOUNT:-default}
     volumes:
       - ./editor-data:/data
     ports:
@@ -88,7 +93,16 @@ Add this service to your OpenAthlete `docker-compose.yml`:
     restart: unless-stopped
     networks:
       - openathlete-network
+      - garmin-net
+
+networks:
+  openathlete-network:
+    driver: bridge
+  garmin-net:
+    external: true
 ```
+
+Put the same `GARMIN_GATEWAY_TOKEN` as in the gateway's `.env` into the `.env` next to this Compose file.
 
 Then run `docker compose up -d` and open `http://<your-server>:8096`.
 
@@ -124,13 +138,18 @@ Or run it directly: `cd app && OA_API_URL=http://localhost:3000 node server.js`.
 | `OA_API_URL` | `http://api:3000` | OpenAthlete API, reachable from the editor container |
 | `PORT` | `8080` | Port inside the container |
 | `DATA_DIR` | `/data` (image) | Where rules, the change log and the import state are stored |
+| `GARMIN_GATEWAY_URL` | `http://garmin-gateway:8080` | Address of the Garmin Gateway |
+| `GARMIN_GATEWAY_TOKEN` | – (required for names sync) | Bearer token of the gateway |
+| `GARMIN_ACCOUNT` | `default` | Account name inside the gateway |
 | `GARMIN_THROTTLE_MS` | `900000` | Window of OpenAthlete's import rate limit (3 per window) |
 | `GARMIN_POLL_MS` | `10000` | How often the import status is polled |
-| `GARMIN_NAMES_GAP_MS` | `300` | Pause between requests to Garmin's activity list |
+| `GARMIN_NAMES_GAP_MS` | `300` | Pause between requests to the gateway's activity list |
 
 ## Requirements
 
 - A self-hosted OpenAthlete instance (tested against the 1.x API)
+- The [Garmin Gateway](https://github.com/schwaxi/garmin-gateway) in the same Docker network `garmin-net` with
+  your Garmin Personal API key stored in the gateway
 - For the Garmin import: `GARMIN_PERSONAL_API_ENABLED=true` on the OpenAthlete API and a
   Garmin Personal API key entered under *Settings → Connectors*
 

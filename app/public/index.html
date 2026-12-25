@@ -126,8 +126,9 @@
       <h2>Namen aus Garmin übernehmen</h2>
       <div class="hint" style="margin-bottom:10px">
         Benennst du eine Aktivität in Garmin Connect um, kommt das in OpenAthlete nicht an. Der Editor fragt
-        deshalb Garmin selbst und braucht dafür den <strong>Garmin Personal API Key</strong>, denselben wie in
-        OpenAthlete unter Settings → Connectors → Garmin. Er bleibt auf deinem Server.
+        deshalb die Aktivitätsliste über den <strong>Garmin Gateway</strong> ab und braucht dafür den
+        <strong>Garmin Personal API Key</strong>, denselben wie in OpenAthlete unter Settings → Connectors → Garmin.
+        Der Key wird im Gateway gespeichert und bleibt auf deinem Server.
         Übernommen werden Namen, die du in Garmin geändert hast. Hast du eine Aktivität in OpenAthlete oder im
         Editor umbenannt, bleibt dein Name, bis du sie in Garmin umbenennst.
       </div>
@@ -1000,8 +1001,13 @@ function nUpdateCount() {
   $('nApply').disabled = !nSel.size;
   $('nAll').checked = n > 0 && nSel.size === n;
 }
+function nKeyText(st) {
+  if (st.keySet) return `im Gateway gespeichert (${st.keyHint})${st.keyOk === false && st.keyMessage ? ` – ${st.keyMessage}` : ''}`;
+  if (st.keyMessage && st.keyOk === false && !st.keyMessage.startsWith('Kein Personal-API-Key')) return st.keyMessage;
+  return 'noch kein Key gespeichert';
+}
 function renderNames(st) {
-  $('nKeyInfo').textContent = st.keySet ? `gespeichert (${st.keyHint})` : 'noch kein Key gespeichert';
+  $('nKeyInfo').textContent = nKeyText(st);
   $('nKeyDel').classList.toggle('hidden', !st.keySet);
   if (document.activeElement !== $('nDays')) $('nDays').value = st.autoDays;
   $('nAuto').checked = st.autoEnabled;
@@ -1048,11 +1054,11 @@ $('nKeySave').addEventListener('click', async () => {
   $('nKeyInfo').textContent = 'prüfe bei Garmin …';
   const ok = await nSettings({ key });
   $('nKeySave').disabled = false;
-  if (ok) { $('nKey').value = ''; $('nKeyInfo').textContent = `✓ von Garmin bestätigt und gespeichert (${nLast.keyHint})`; }
-  else if (nLast) $('nKeyInfo').textContent = nLast.keySet ? `gespeichert (${nLast.keyHint})` : 'noch kein Key gespeichert';
+  if (ok) { $('nKey').value = ''; $('nKeyInfo').textContent = `✓ von Garmin bestätigt und im Gateway gespeichert (${nLast.keyHint})`; }
+  else if (nLast) $('nKeyInfo').textContent = nKeyText(nLast);
 });
 $('nKeyDel').addEventListener('click', () => {
-  if (confirm('Garmin API Key aus dem Editor entfernen?\n\nIn OpenAthlete bleibt er gespeichert.')) nSettings({ key: '' });
+  if (confirm('Garmin API Key aus dem Garmin Gateway entfernen?\n\nIn OpenAthlete bleibt er gespeichert.')) nSettings({ key: '' });
 });
 $('nAuto').addEventListener('change', () => nSettings({ autoEnabled: $('nAuto').checked }));
 $('nDays').addEventListener('change', () => {

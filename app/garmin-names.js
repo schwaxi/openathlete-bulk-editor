@@ -2,9 +2,9 @@
 // Namen aus Garmin übernehmen
 //
 // OpenAthlete übernimmt den Namen einer Garmin-Aktivität nur beim ersten Import.
-// Dieses Modul fragt Garmins Aktivitätsliste direkt ab (mit dem Personal API Key,
-// den OpenAthlete verschlüsselt speichert und nicht herausgibt), ordnet die
-// Aktivitäten über die Startzeit zu und setzt den Garmin-Namen in OpenAthlete.
+// Dieses Modul fragt die Aktivitätsliste über den Garmin Gateway ab (der Gateway hält den
+// Garmin Personal API Key und liest damit die offizielle Garmin Connect Personal API),
+// ordnet die Aktivitäten über die Startzeit zu und setzt den Garmin-Namen in OpenAthlete.
 //
 // Damit Umbenennungen in OpenAthlete nicht zurückgedreht werden, merkt sich der
 // Editor pro Garmin-Aktivität den Namen vom letzten Abgleich:
@@ -15,9 +15,9 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const GARMIN = process.env.GARMIN_PERSONAL_URL || 'https://personal.connectapi.garmin.com';
-const TOKEN_PATH = '/personalapitoken-service/personal-api/personal-api-key/token';
-const LIST_PATH = '/activitylist-service/activities/search/activities';
+const gatewayBase = () => (process.env.GARMIN_GATEWAY_URL || 'http://garmin-gateway:8080').replace(/\/+$/, '');
+const gatewayToken = () => process.env.GARMIN_GATEWAY_TOKEN || '';
+const accountName = () => (process.env.GARMIN_ACCOUNT || 'default').trim().toLowerCase() || 'default';
 const DAY = 86400000;
 const MATCH_MS = 120000; // Startzeit darf so weit abweichen
 const WINDOW_DAYS = 90; // Garmin-Liste in Abschnitten abfragen
@@ -37,61 +37,78 @@ class GarminError extends Error {
 }
 
 function createNameSync({ dataDir, authed, apiError, logChange, logFile }) {
-  const keyFile = path.join(dataDir, 'garmin-key.json');
   const stateFile = path.join(dataDir, 'garmin-namen.json');
   let state = { autoEnabled: true, autoDays: 30, seen: {} };
   try { state = { ...state, ...JSON.parse(fs.readFileSync(stateFile, 'utf8')) }; } catch { /* neu */ }
-  let apiKey = null;
-  try { apiKey = JSON.parse(fs.readFileSync(keyFile, 'utf8')).apiKey || null; } catch { /* keiner */ }
-  let garminToken = null; // { token, expiresAt }
+  // Zustand des Personal-API-Keys im Gateway (wird bei Bedarf frisch abgefragt)
+  let personal = { reachable: true, configured: false, hint: null, ok: false, message: '' };
   let job = null;
   let runner = null;
 
   const saveState = () => fs.writeFileSync(stateFile, JSON.stringify(state));
 
-  // --- Garmin ----------------------------------------------------------------
-  async function garminFetch(method, urlPath, authorization, params) {
-    const url = new URL(GARMIN + urlPath);
-    for (const [k, v] of Object.entries(params || {})) url.searchParams.set(k, String(v));
+  // --- Garmin Gateway ---------------------------------------------------------
+  async function gateway(method, urlPath, { params, body } = {}) {
+    const base = gatewayBase();
+    const token = gatewayToken();
+    if (!token) throw new GarminError('token', 'GARMIN_GATEWAY_TOKEN ist nicht gesetzt.');
+    const url = new URL(`${base}/v1/accounts/${encodeURIComponent(accountName())}${urlPath}`);
+    for (const [k, v] of Object.entries(params || {})) {
+      if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+    }
     let res;
     try {
       res = await fetch(url, {
         method,
-        headers: { Authorization: authorization, Accept: '*/*' },
-        redirect: 'manual',
-        signal: AbortSignal.timeout(30000),
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: body !== undefined ? JSON.stringify(body) : undefined,
+        signal: AbortSignal.timeout(body !== undefined ? 120000 : 30000),
       });
     } catch (e) {
-      throw new GarminError('unavailable', `Garmin nicht erreichbar (${e.message})`);
+      throw new GarminError('unavailable', `Garmin Gateway nicht erreichbar (${base}: ${e.message})`);
     }
     const text = await res.text();
-    if (res.ok) return text;
-    if (res.status === 401 || (res.status === 403 && urlPath === TOKEN_PATH)) {
-      throw new GarminError('key', 'Garmin lehnt den API Key ab. Bitte den Key prüfen.');
+    if (!res.ok) {
+      let detail = '';
+      try {
+        const j = JSON.parse(text);
+        if (typeof j.detail === 'string') detail = j.detail;
+      } catch { /* kein JSON */ }
+      if (res.status === 401) throw new GarminError('token', detail || 'Der Garmin Gateway lehnt das Token ab (GARMIN_GATEWAY_TOKEN prüfen).');
+      if (res.status === 403) throw new GarminError('token', detail || 'Der Garmin Gateway verweigert den Zugriff (403).');
+      if (res.status === 429) throw new GarminError('rate', detail || 'Garmin meldet zu viele Anfragen (429).');
+      if (res.status === 400 || res.status === 422) throw new GarminError('denied', detail || `Gateway lehnt die Anfrage ab (${res.status}).`);
+      throw new GarminError('unavailable', detail || `Garmin Gateway antwortet mit Fehler ${res.status}.`);
     }
-    if (res.status === 403) throw new GarminError('denied', 'Garmin verweigert den Zugriff (403).');
-    if (res.status === 429) throw new GarminError('rate', 'Garmin meldet zu viele Anfragen (429).');
-    throw new GarminError('unavailable', `Garmin antwortet mit Fehler ${res.status}.`);
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new GarminError('invalid', 'Unerwartete Antwort vom Garmin Gateway.');
+    }
   }
 
-  async function authorize(key) {
-    const text = (await garminFetch('POST', TOKEN_PATH, `ApiKey ${key}`)).trim();
-    const parts = text.split('.');
-    let exp = 0;
-    try { exp = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')).exp; } catch { /* unten */ }
-    if (parts.length !== 3 || !exp) throw new GarminError('invalid', 'Unerwartete Antwort von Garmin beim Anmelden.');
-    return { token: text, expiresAt: Math.min(exp * 1000, Date.now() + DAY) };
+  async function refreshPersonal() {
+    try {
+      const st = await gateway('GET', '/status');
+      const p = (st && st.personal) || {};
+      personal = { reachable: true, configured: !!p.configured, hint: p.hint || null, ok: !!p.ok, message: p.message || '' };
+    } catch (e) {
+      personal = { reachable: false, configured: false, hint: null, ok: false, message: e.message };
+    }
+    return personal;
   }
 
   async function garminGet(urlPath, params) {
-    if (!apiKey) throw new GarminError('key', 'Kein Garmin API Key gespeichert.');
     for (let attempt = 0; ; attempt++) {
-      if (!garminToken || garminToken.expiresAt < Date.now() + 60000) garminToken = await authorize(apiKey);
       try {
-        const text = await garminFetch('GET', urlPath, `Bearer ${garminToken.token}`, params);
-        return text ? JSON.parse(text) : null;
+        return await gateway('GET', urlPath, { params });
       } catch (e) {
-        if (e.code === 'key' && attempt === 0) { garminToken = null; continue; }
+        if (e.code === 'token' && attempt === 0) continue;
         if (e.code === 'rate' && attempt < 5) {
           if (job) job.phase = 'Garmin bremst (zu viele Anfragen), warte eine Minute …';
           await sleep(60000);
@@ -124,7 +141,7 @@ function createNameSync({ dataDir, authed, apiError, logChange, logFile }) {
       const wEnd = Math.min(w + (WINDOW_DAYS - 1) * DAY, toMs);
       for (let start = 0; start < 5000; start += 100) {
         checkCancel();
-        const data = await garminGet(LIST_PATH, {
+        const data = await garminGet('/activities', {
           start, limit: 100, startDate: isoDay(w), endDate: isoDay(wEnd), sortOrder: 'asc', excludeChildren: 'true',
         });
         if (!Array.isArray(data)) throw new GarminError('invalid', 'Unerwartete Antwort von Garmin (keine Liste).');
@@ -315,10 +332,15 @@ function createNameSync({ dataDir, authed, apiError, logChange, logFile }) {
   }
 
   return {
-    status() {
+    refresh: refreshPersonal,
+
+    async status() {
+      await refreshPersonal();
       return {
-        keySet: !!apiKey,
-        keyHint: apiKey ? `…${apiKey.slice(-4)}` : null,
+        keySet: personal.configured,
+        keyHint: personal.hint ? `…${personal.hint}` : null,
+        keyOk: personal.ok,
+        keyMessage: personal.message || '',
         autoEnabled: state.autoEnabled !== false,
         autoDays: state.autoDays || 30,
         lastAuto: state.lastAuto || null,
@@ -330,16 +352,17 @@ function createNameSync({ dataDir, authed, apiError, logChange, logFile }) {
     async saveSettings({ key, autoEnabled, autoDays }) {
       if (typeof key === 'string') {
         const k = key.trim();
-        if (!k) {
-          apiKey = null;
-          garminToken = null;
-          fs.rmSync(keyFile, { force: true });
-        } else {
-          if (k.length > 4000 || /\s/.test(k)) throw new Error('Das sieht nicht nach einem API Key aus.');
-          garminToken = await authorize(k); // prüft den Key sofort
-          apiKey = k;
-          fs.writeFileSync(keyFile, JSON.stringify({ apiKey: k }), { mode: 0o600 });
+        try {
+          if (!k) {
+            await gateway('DELETE', '/personal-api-key');
+          } else {
+            if (k.length > 4000 || /\s/.test(k)) throw new GarminError('denied', 'Das sieht nicht nach einem API Key aus.');
+            await gateway('PUT', '/personal-api-key', { body: { api_key: k } }); // prüft den Key sofort im Gateway
+          }
+        } catch (e) {
+          throw new Error(e.message);
         }
+        await refreshPersonal();
       }
       if (typeof autoEnabled === 'boolean') state.autoEnabled = autoEnabled;
       if (Number.isInteger(autoDays) && autoDays >= 1 && autoDays <= 365) state.autoDays = autoDays;
@@ -349,7 +372,9 @@ function createNameSync({ dataDir, authed, apiError, logChange, logFile }) {
 
     preview(session, { from, to } = {}) {
       if (runner) throw new Error('Es läuft bereits ein Abgleich.');
-      if (!apiKey) throw new Error('Bitte zuerst den Garmin API Key speichern.');
+      if (!personal.configured) {
+        throw new Error(personal.reachable === false ? personal.message : 'Bitte zuerst den Garmin API Key im Gateway speichern.');
+      }
       const re = /^\d{4}-\d{2}-\d{2}$/;
       const toDay = re.test(to || '') ? to : isoDay(Date.now());
       const fromDay = re.test(from || '') ? from : null;
@@ -378,7 +403,10 @@ function createNameSync({ dataDir, authed, apiError, logChange, logFile }) {
 
     // Automatisch nach „Neue Aktivitäten holen“: nur Änderungen aus Garmin übernehmen
     async auto(tokens) {
-      if (!apiKey) return { disabled: 'Kein Garmin API Key im Editor gespeichert.' };
+      await refreshPersonal();
+      if (!personal.configured) {
+        return { disabled: personal.reachable === false ? personal.message : 'Kein Garmin API Key im Gateway hinterlegt.' };
+      }
       if (state.autoEnabled === false) return { disabled: 'Namensabgleich beim Holen ist ausgeschaltet.' };
       if (runner) return { disabled: 'Ein anderer Namensabgleich läuft gerade.' };
       const toMs = Date.parse(`${isoDay(Date.now())}T00:00:00Z`);
