@@ -1,6 +1,6 @@
 {
   "name": "openathlete-bulk-editor",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Unofficial bulk editor and Garmin history importer for self-hosted OpenAthlete",
   "main": "app/server.js",
   "private": true,
