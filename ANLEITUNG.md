@@ -1,4 +1,4 @@
-# OpenAthlete Masseneditor – Installation auf Unraid
+﻿# OpenAthlete Masseneditor – Installation auf Unraid
 
 Der Editor läuft als zusätzlicher Container im bestehenden OpenAthlete-Stack.
 Er meldet sich mit deinem OpenAthlete-Konto an und ändert Aktivitäten über die
@@ -277,6 +277,19 @@ nacheinander importieren. Dabei hält er die Grenzen von OpenAthlete ein: höchs
 - Spätere Änderungen in Garmin Connect (z. B. ein neuer Name) übernimmt OpenAthlete
   bei einem erneuten Import **nicht**. Bereits importierte Aktivitäten bleiben, wie sie sind.
 
+## Plan-Sync (OpenAthlete → Garmin)
+
+Im Tab **Plan-Sync** überträgt das Tool geplante OpenAthlete-Einheiten als Garmin-Workouts und Rennen als Garmin-Kalender-Events – über den Garmin Gateway.
+
+- **Übertragung**: *strukturiert* (Einlaufen, Wiederholungen, Intervalle, Auslaufen mit Pace-/Watt-/HF-/Trittfrequenz-Zielen) oder *als Text* (ein Block über die geplante Dauer, der Plan steht in der Beschreibung).
+- **Vorlaufzeit**: wie viele Tage ab heute übertragen werden (Standard 14).
+- **Rennen**: als Kalender-Events (Garmin nimmt Rennen erst ein Jahr im Voraus an).
+- **Namenszusatz**: optionaler Präfix vor jedem Workout-/Event-Namen.
+- **Schwimmgometer als Schwimmen**: Einheiten mit „Schwimmgometer“ im Namen gehen als Schwimm-Workout raus (sonst Cardio).
+- **Automatik**: prüft alle N Minuten (Standard 15) und macht einmal täglich (Standard 03:00) einen vollen Abgleich. Aktiv nur mit Haken bei *Plan-Sync aktiv*.
+- **Vorschau** zeigt alle Aktionen, ohne etwas zu senden; **Jetzt synchronisieren** führt sie sofort aus.
+- In Garmin wird nur geändert oder entfernt, was dieses Tool selbst angelegt hat, und nur, wenn es aus dem Plan oder dem Zeitfenster fällt.
+- Der Refresh-Token für die OpenAthlete-Anmeldung wird beim Anmelden in `/data/plan-sync-auth.json` gespeichert (Rechte 600); das Passwort wird nie gespeichert. Läuft die Anmeldung ab (30 Tage ohne Nutzung), einfach im Tool neu anmelden.
 ## Gut zu wissen
 
 - **Erst ausprobieren:** Teste die erste Änderung an ein, zwei Aktivitäten und
@@ -294,3 +307,4 @@ nacheinander importieren. Dabei hält er die Grenzen von OpenAthlete ein: höchs
   davon nicht betroffen.
 - **Sicherheit:** Der Editor ist nur im Heimnetz über den Port erreichbar und
   braucht deine OpenAthlete-Anmeldung. Gib den Port nicht nach außen frei.
+
