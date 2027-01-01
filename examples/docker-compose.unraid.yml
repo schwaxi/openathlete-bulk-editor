@@ -1,4 +1,4 @@
-# OpenAthlete - Unraid (Docker Compose Manager) inkl. Masseneditor
+# OpenAthlete - Unraid (Docker Compose Manager) inkl. Side Tools (Masseneditor, Garmin-Import, Plan-Sync)
 # Basis: offizielle docker-compose.yml von openathleteorg/openathlete
 
 x-api-image: &api-image ghcr.io/openathleteorg/openathlete-api:${OPENATHLETE_VERSION:-1}
@@ -153,7 +153,7 @@ services:
     networks:
       - openathlete-network
 
-  # Masseneditor (eigene Erweiterung, spricht intern mit der API)
+  # OpenAthlete Side Tools (eigene Erweiterung, spricht intern mit der API)
   editor:
     image: node:22-alpine
     working_dir: /app

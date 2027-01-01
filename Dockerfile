@@ -1,7 +1,7 @@
 FROM node:22-alpine
 
-LABEL org.opencontainers.image.title="OpenAthlete Bulk Editor" \
-      org.opencontainers.image.description="Unofficial bulk editor and Garmin history importer for self-hosted OpenAthlete" \
+LABEL org.opencontainers.image.title="OpenAthlete Side Tools" \
+      org.opencontainers.image.description="Unofficial side tools for self-hosted OpenAthlete: bulk editor, Garmin history importer and plan sync (planned workouts and races to Garmin)" \
       org.opencontainers.image.licenses="MIT"
 
 ENV NODE_ENV=production \

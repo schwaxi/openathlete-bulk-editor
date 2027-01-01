@@ -1,14 +1,23 @@
-# OpenAthlete Bulk Editor (Side Tools)
+# OpenAthlete Side Tools
 
-The UI is now titled **OpenAthlete Side Tools**: the bulk editor and Garmin history importer plus the new plan sync
-(planned OpenAthlete sessions and races to Garmin).
+[![Docker image](https://img.shields.io/badge/ghcr.io-openathlete--side--tools-2496ED?logo=docker&logoColor=white)](https://github.com/schwaxi/openathlete-side-tools/pkgs/container/openathlete-side-tools)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/schwaxi/openathlete-side-tools)](https://github.com/schwaxi/openathlete-side-tools/releases)
 
-An **unofficial** companion app for self-hosted [OpenAthlete](https://github.com/openathleteorg/openathlete):
-bulk-edit your activities and import your full Garmin history.
+**Unofficial companion tools for self-hosted [OpenAthlete](https://github.com/openathleteorg/openathlete)** – a small self-hosted
+web app for athletes and coaches that fills the gaps around OpenAthlete's own API:
 
-> Not affiliated with or endorsed by the OpenAthlete project.
+- 📅 **Plan sync** – send planned OpenAthlete sessions to Garmin Connect as structured workouts (or as plain text) and
+  races as Garmin calendar events, kept in sync automatically
+- ✏️ **Bulk editor** – change sport, equipment and names of many activities at once, with saved rules
+- 📥 **Garmin history import** – full Garmin data export (ZIP, incl. multisport) and “fetch new activities”
+- 🏷️ **Activity names & gear from Garmin** – keeps names and equipment in sync through the Garmin Gateway
+
+![Plan-Sync tab with preview](docs/plan-sync-preview.png)
+
+> Not affiliated with or endorsed by the OpenAthlete project. Tested with a self-hosted OpenAthlete 1.x instance on Unraid.
 > The user interface is in German (contributions for other languages welcome).
-> 🇩🇪 Deutsche Anleitung: [ANLEITUNG.md](ANLEITUNG.md)
+> 🇩🇪 Deutsche Anleitung: [ANLEITUNG.md](ANLEITUNG.md) · Garmin bridge (required): [Garmin Gateway](https://github.com/schwaxi/garmin-gateway)
 
 ## Features
 
@@ -87,7 +96,7 @@ for the plan sync the rotated refresh token (30 days, renewed on every use) is k
 
 ## Installation
 
-The activity names feature talks to the [Garmin Gateway](https://github.com/schwaxi/garmin-gateway), which must run
+The [Garmin Gateway](https://github.com/schwaxi/garmin-gateway) (v0.2.0 or newer for plan sync) must run
 as a container in the same Docker network `garmin-net` (create it once with `docker network create garmin-net`).
 The gateway holds your Garmin Personal API key; the editor only gets the gateway URL, a shared token and the account name.
 
@@ -95,7 +104,7 @@ Add this service to your OpenAthlete `docker-compose.yml`:
 
 ```yaml
   editor:
-    image: ghcr.io/schwaxi/openathlete-bulk-editor:latest
+    image: ghcr.io/schwaxi/openathlete-side-tools:latest
     environment:
       OA_API_URL: http://api:3000
       GARMIN_GATEWAY_URL: http://garmin-gateway:8080
@@ -141,7 +150,7 @@ official Node image instead:
       OA_API_URL: http://api:3000
       DATA_DIR: /data
     volumes:
-      - ./openathlete-bulk-editor/app:/app:ro
+      - ./openathlete-side-tools/app:/app:ro
       - ./editor-data:/data
     ports:
       - "8096:8080"
@@ -155,7 +164,7 @@ Or run it directly: `cd app && OA_API_URL=http://localhost:3000 node server.js`.
 |---|---|---|
 | `OA_API_URL` | `http://api:3000` | OpenAthlete API, reachable from the editor container |
 | `PORT` | `8080` | Port inside the container |
-| `DATA_DIR` | `/data` (image) | Where rules, the change log and the import state are stored |
+| `DATA_DIR` | `/data` (image) | Where rules, the change log, the import state, setup, the plan-sync state and the stored refresh token are kept |
 | `GARMIN_GATEWAY_URL` | `http://garmin-gateway:8080` | Address of the Garmin Gateway |
 | `GARMIN_GATEWAY_TOKEN` | – (required for names sync) | Bearer token of the gateway |
 | `GARMIN_ACCOUNT` | `default` | Account name inside the gateway |

@@ -562,7 +562,7 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
     const metrics = new Map();
     try {
       const m = await oaGet('/metric/latest');
-      const list = Array.isArray(m) ? m : Array.isArray(m?.metrics) ? m.metrics : [];
+      const list = Array.isArray(m) ? m : Array.isArray(m?.metrics) ? m.metrics : m && typeof m === 'object' ? Object.values(m) : [];
       for (const x of list) {
         if (x && x.type && x.value != null && Number.isFinite(Number(x.value))) metrics.set(x.type, Number(x.value));
       }
@@ -595,15 +595,17 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
     for (const ev of events) {
       const day = zonedDay(ev.startDate || ev.date);
       if (ev.type === 'TRAINING') {
-        const t = ev.training || {};
+        // Die REST-API liefert die Trainingsfelder flach am Event (sport, description, goalDuration, workout);
+        // die MCP-Form steckt sie unter training. Beides akzeptieren.
+        const t = ev.training || ev;
         if (day < today || day > horizonEnd) continue;
         if (t.doneAt || t.relatedActivity) continue; // schon erledigt → nichts mehr planen
         let steps = Array.isArray(t.workout?.steps) ? t.workout.steps : [];
         if (!steps.length) {
-          // Kalenderliste liefert die Schritte meist mit; fehlen sie, Details holen
+          // Falls die Liste die Schritte einmal nicht mitliefert, Details holen
           try {
             const d = await oaGet(`/event/${ev.eventId}`);
-            const t2 = d?.training || {};
+            const t2 = d?.training || d || {};
             if (Array.isArray(t2.workout?.steps) && t2.workout.steps.length) steps = t2.workout.steps;
           } catch { /* ohne Schritte bleibt die Textvariante */ }
         }
@@ -619,7 +621,7 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
           steps,
         });
       } else if (ev.type === 'COMPETITION' && settings.includeRaces) {
-        const c = ev.competition || {};
+        const c = ev.competition || ev;
         if (day < today || day > raceEnd) continue;
         const tooFar = day > addDays(today, 364);
         races.push({

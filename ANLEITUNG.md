@@ -1,4 +1,6 @@
-﻿# OpenAthlete Masseneditor – Installation auf Unraid
+﻿# OpenAthlete Side Tools – Installation auf Unraid
+
+Masseneditor, Garmin-Import und Plan-Sync (OpenAthlete-Plan → Garmin) für eine selbst gehostete OpenAthlete-Instanz.
 
 Der Editor läuft als zusätzlicher Container im bestehenden OpenAthlete-Stack.
 Er meldet sich mit deinem OpenAthlete-Konto an und ändert Aktivitäten über die
@@ -72,7 +74,7 @@ Block `editor:` sieht so aus:
 
 ```yaml
   editor:
-    image: ghcr.io/schwaxi/openathlete-bulk-editor:latest
+    image: ghcr.io/schwaxi/openathlete-side-tools:latest
     environment:
       OA_API_URL: http://api:3000
       GARMIN_GATEWAY_URL: http://garmin-gateway:8080
