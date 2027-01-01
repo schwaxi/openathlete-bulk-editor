@@ -338,7 +338,6 @@
       <div class="row" style="margin-top:10px">
         <label class="inline"><input type="checkbox" id="psRaces"> Rennen als Kalender-Events senden</label>
         <label>Rennen-Vorlauf in Tagen (max. 365) <input type="number" id="psRaceHorizon" min="1" max="365"></label>
-        <label class="inline"><input type="checkbox" id="psSwimGauge"> „Schwimmgometer“ als Schwimmen senden</label>
       </div>
       <div class="row" style="margin-top:10px">
         <label>Prüfen alle (Minuten) <input type="number" id="psCheck" min="5" max="240"></label>
@@ -1025,7 +1024,6 @@ function fillPlanSettings(s) {
   $('psPrefix').value = s.namePrefix || '';
   $('psRaces').checked = s.includeRaces !== false;
   $('psRaceHorizon').value = s.raceHorizonDays;
-  $('psSwimGauge').checked = s.swimGaugeAsSwim !== false;
   $('psCheck').value = s.checkMinutes;
   $('psDaily').value = s.dailyTime || '03:00';
 }
@@ -1037,7 +1035,6 @@ function readPlanSettings() {
     namePrefix: $('psPrefix').value.trim(),
     includeRaces: $('psRaces').checked,
     raceHorizonDays: Number($('psRaceHorizon').value) || 365,
-    swimGaugeAsSwim: $('psSwimGauge').checked,
     checkMinutes: Number($('psCheck').value) || 15,
     dailyTime: ($('psDaily').value || '03:00').trim(),
   };

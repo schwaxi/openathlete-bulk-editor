@@ -76,7 +76,7 @@ your Garmin Personal API key and reads Garmin's official Personal API), matched 
   (one block over the planned duration with the whole description in the workout text)
 - Selectable look-ahead (default 14 days); races become Garmin calendar events (up to one year ahead, as Garmin requires)
 - Sport mapping: running → running, cycling/velomobile → cycling, swimming → swimming, strength → strength training,
-  everything else → cardio; sessions named “Schwimmgometer” can be sent as swimming (on by default)
+  everything else → cardio (the OpenAthlete sport decides, not the session name)
 - Settings in the **Plan-Sync** tab: mode, look-ahead, race look-ahead, name prefix, check interval, daily full sync time (default 03:00)
 - **Preview** shows what would happen without sending anything; **Sync now** runs immediately
 - Everything stays in sync by itself: checks every N minutes, updates changed sessions in place, moves them when the date

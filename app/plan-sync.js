@@ -26,7 +26,6 @@ const DEFAULT_SETTINGS = {
   namePrefix: '',
   checkMinutes: 15,
   dailyTime: '03:00',
-  swimGaugeAsSwim: true,
 };
 
 // Garmin-Workout-Sportarten (IDs aus /workout-service/workout/types)
@@ -154,16 +153,18 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
   }
   function loadSettings() {
     const s = readJson(settingsFile, {});
-    const out = { ...DEFAULT_SETTINGS, ...(s && typeof s === 'object' ? s : {}) };
-    out.mode = out.mode === 'text' ? 'text' : 'structured';
-    out.enabled = out.enabled === true;
-    out.includeRaces = out.includeRaces !== false;
-    out.swimGaugeAsSwim = out.swimGaugeAsSwim !== false;
-    out.horizonDays = clamp(Math.round(Number(out.horizonDays) || 14), 1, 60);
-    out.raceHorizonDays = clamp(Math.round(Number(out.raceHorizonDays) || 365), 1, 365);
-    out.checkMinutes = clamp(Math.round(Number(out.checkMinutes) || 15), 5, 240);
-    out.namePrefix = String(out.namePrefix || '').slice(0, 30);
-    out.dailyTime = /^\d{2}:\d{2}$/.test(String(out.dailyTime || '')) ? out.dailyTime : '03:00';
+    const raw = s && typeof s === 'object' ? s : {};
+    // Nur bekannte Felder übernehmen (alte Optionen wie swimGaugeAsSwim verschwinden)
+    const out = {
+      enabled: raw.enabled === true,
+      mode: raw.mode === 'text' ? 'text' : 'structured',
+      horizonDays: clamp(Math.round(Number(raw.horizonDays) || DEFAULT_SETTINGS.horizonDays), 1, 60),
+      includeRaces: raw.includeRaces !== false,
+      raceHorizonDays: clamp(Math.round(Number(raw.raceHorizonDays) || DEFAULT_SETTINGS.raceHorizonDays), 1, 365),
+      namePrefix: String(raw.namePrefix || '').slice(0, 30),
+      checkMinutes: clamp(Math.round(Number(raw.checkMinutes) || DEFAULT_SETTINGS.checkMinutes), 5, 240),
+      dailyTime: /^\d{2}:\d{2}$/.test(String(raw.dailyTime || '')) ? raw.dailyTime : DEFAULT_SETTINGS.dailyTime,
+    };
     return out;
   }
   function saveSettings(input) {
@@ -445,9 +446,8 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
   }
 
   // ----------------------------------------------------------------- Session → Workout-JSON
-  function garminSportFor(session, settings) {
+  function garminSportFor(session) {
     const sport = session.sport || '';
-    if (settings.swimGaugeAsSwim && /schwimmgometer/i.test(session.name || '')) return 'swimming';
     return SPORT_MAP[sport] || 'cardio_training';
   }
   function estimateSeconds(steps) {
@@ -469,7 +469,7 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
     return Math.round(total);
   }
   function buildWorkout(session, settings, ctx) {
-    const gs = garminSportFor(session, settings);
+    const gs = garminSportFor(session);
     const sportType = { ...GS[gs] };
     const name = `${settings.namePrefix}${session.name || 'Training'}`.trim().slice(0, 70);
     const steps = Array.isArray(session.steps) ? session.steps : [];
