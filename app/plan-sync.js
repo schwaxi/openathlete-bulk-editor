@@ -23,7 +23,7 @@ const DEFAULT_SETTINGS = {
   horizonDays: 14,
   includeRaces: true,
   raceHorizonDays: 365,
-  namePrefix: '',
+  namePrefix: 'OA',
   checkMinutes: 15,
   dailyTime: '03:00',
 };
@@ -161,7 +161,7 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
       horizonDays: clamp(Math.round(Number(raw.horizonDays) || DEFAULT_SETTINGS.horizonDays), 1, 60),
       includeRaces: raw.includeRaces !== false,
       raceHorizonDays: clamp(Math.round(Number(raw.raceHorizonDays) || DEFAULT_SETTINGS.raceHorizonDays), 1, 365),
-      namePrefix: String(raw.namePrefix || '').slice(0, 30),
+      namePrefix: raw.namePrefix === undefined || raw.namePrefix === null ? DEFAULT_SETTINGS.namePrefix : String(raw.namePrefix).trim().slice(0, 30),
       checkMinutes: clamp(Math.round(Number(raw.checkMinutes) || DEFAULT_SETTINGS.checkMinutes), 5, 240),
       dailyTime: /^\d{2}:\d{2}$/.test(String(raw.dailyTime || '')) ? raw.dailyTime : DEFAULT_SETTINGS.dailyTime,
     };
@@ -468,16 +468,21 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
     }
     return Math.round(total);
   }
-  function withPrefix(prefix, name) {
-    const p = String(prefix || '').trim();
+  // Namenszusatz: wird hinten in eckigen Klammern angehängt, z. B. „Pendeln morgens (Z2) [OA]“.
+  // Leer = kein Zusatz. Ein versehentlicher Doppelpunkt am Ende („OA:“) wird entfernt.
+  function withAffix(tag, name) {
+    const p = String(tag || '').trim().replace(/[:\-\s]+$/, '');
     const n = String(name || '').trim();
-    return (p ? `${p} ` : '') + n;
+    if (!p) return n.slice(0, 70);
+    const suffix = ` [${p}]`;
+    const room = Math.max(1, 70 - suffix.length);
+    return n.slice(0, room).trimEnd() + suffix;
   }
 
   function buildWorkout(session, settings, ctx) {
     const gs = garminSportFor(session);
     const sportType = { ...GS[gs] };
-    const name = withPrefix(settings.namePrefix, session.name || 'Training').slice(0, 70);
+    const name = withAffix(settings.namePrefix, session.name || 'Training');
     const steps = Array.isArray(session.steps) ? session.steps : [];
     const baseDesc = String(session.description || '').trim();
     const stepText = steps.length ? describeSteps(steps, ctx).join('\n') : '';
@@ -535,7 +540,7 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
   function buildRace(race, settings) {
     const date = race.date;
     const sport = race.sport || '';
-    const raceName = withPrefix(settings.namePrefix, race.name || 'Rennen').slice(0, 70);
+    const raceName = withAffix(settings.namePrefix, race.name || 'Rennen');
     const payload = {
       eventName: raceName,
       date,

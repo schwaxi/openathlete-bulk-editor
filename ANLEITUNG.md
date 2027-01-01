@@ -286,7 +286,7 @@ Im Tab **Plan-Sync** überträgt das Tool geplante OpenAthlete-Einheiten als Gar
 - **Übertragung**: *strukturiert* (Einlaufen, Wiederholungen, Intervalle, Auslaufen mit Pace-/Watt-/HF-/Trittfrequenz-Zielen) oder *als Text* (ein Block über die geplante Dauer, der Plan steht in der Beschreibung).
 - **Vorlaufzeit**: wie viele Tage ab heute übertragen werden (Standard 14).
 - **Rennen**: als Kalender-Events (Garmin nimmt Rennen erst ein Jahr im Voraus an).
-- **Namenszusatz**: optionaler Präfix vor jedem Workout-/Event-Namen.
+- **Namenszusatz**: wird hinten an jeden Workout-/Event-Namen gehängt, Standard `OA` → z. B. „Pendeln morgens (Z2) [OA]“. Leer lassen = kein Zusatz.
 - **Automatik**: prüft alle N Minuten (Standard 15) und macht einmal täglich (Standard 03:00) einen vollen Abgleich. Aktiv nur mit Haken bei *Plan-Sync aktiv*.
 - **Vorschau** zeigt alle Aktionen, ohne etwas zu senden; **Jetzt synchronisieren** führt sie sofort aus.
 - In Garmin wird nur geändert oder entfernt, was dieses Tool selbst angelegt hat, und nur, wenn es aus dem Plan oder dem Zeitfenster fällt.
