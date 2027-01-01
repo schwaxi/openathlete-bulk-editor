@@ -32,6 +32,7 @@ jobs:
           node --check app/export-import.js
           node --check app/garmin-names.js
           node --check app/gear-import.js
+          node --check app/plan-sync.js
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3

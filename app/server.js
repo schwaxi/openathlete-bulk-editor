@@ -287,6 +287,10 @@ const importer = createImporter({
   authed, dataDir: DATA_DIR, apiError, applyRules: applyRulesInRange, syncNames: (tokens) => nameSync.auto(tokens),
 });
 
+const { createPlanSync } = require('./plan-sync');
+const planSync = createPlanSync({ dataDir: DATA_DIR, apiFetch, apiError });
+planSync.startScheduler();
+
 // ---------------------------------------------------------------------------
 // Routen
 // ---------------------------------------------------------------------------
@@ -334,6 +338,12 @@ async function handle(req, res) {
       email,
       lastUsed: Date.now(),
     });
+    // Für den Plan-Sync (läuft ohne Browser weiter): Refresh-Token in /data ablegen
+    try {
+      planSync.saveLogin(r.data.accessToken, r.data.refreshToken, email);
+    } catch (e) {
+      console.error('Plan-Sync: Anmeldung konnte nicht gespeichert werden:', e.message);
+    }
     return send(res, 200, { ok: true, email }, {
       'Set-Cookie': `oaed_sid=${sid}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_IDLE_MS / 1000}`,
     });
@@ -543,6 +553,25 @@ async function handle(req, res) {
     } catch (e) {
       return send(res, 409, { error: e.message });
     }
+  }
+
+  // --- Plan-Sync: OpenAthlete-Plan → Garmin-Workouts & Rennen ---------------
+  if (p === '/api/plansync/status' && req.method === 'GET') {
+    return send(res, 200, planSync.status());
+  }
+  if (p === '/api/plansync/settings' && req.method === 'PUT') {
+    try {
+      planSync.saveSettings(await readBody(req));
+      return send(res, 200, planSync.status());
+    } catch (e) {
+      return send(res, 400, { error: e.message });
+    }
+  }
+  if (p === '/api/plansync/preview' && req.method === 'POST') {
+    return send(res, 200, await planSync.runSync({ reason: 'Vorschau', dryRun: true }));
+  }
+  if (p === '/api/plansync/run' && req.method === 'POST') {
+    return send(res, 200, await planSync.runSync({ reason: 'manuell', dryRun: false }));
   }
 
   // --- Regeln (gespeichert in /data/regeln.json) ---------------------------

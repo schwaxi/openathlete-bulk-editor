@@ -1,12 +1,12 @@
 {
   "name": "openathlete-bulk-editor",
-  "version": "1.5.0",
-  "description": "Unofficial bulk editor and Garmin history importer for self-hosted OpenAthlete",
+  "version": "1.6.0",
+  "description": "OpenAthlete Side Tools: bulk editor, Garmin history importer and plan sync for self-hosted OpenAthlete",
   "main": "app/server.js",
   "private": true,
   "scripts": {
     "start": "node app/server.js",
-    "check": "node --check app/server.js && node --check app/garmin-import.js && node --check app/public/rules.js && node --check app/fit.js && node --check app/zip.js && node --check app/export-import.js && node --check app/garmin-names.js && node --check app/gear-import.js"
+    "check": "node --check app/server.js && node --check app/garmin-import.js && node --check app/public/rules.js && node --check app/fit.js && node --check app/zip.js && node --check app/export-import.js && node --check app/garmin-names.js && node --check app/gear-import.js && node --check app/plan-sync.js"
   },
   "engines": {
     "node": ">=18"

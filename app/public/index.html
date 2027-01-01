@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenAthlete Masseneditor</title>
+<title>OpenAthlete Side Tools</title>
 <style>
   :root {
     --bg: #f5f6f8; --card: #ffffff; --text: #1d2330; --muted: #667085;
@@ -81,10 +81,11 @@
 </head>
 <body>
 <header>
-  <h1>OpenAthlete Masseneditor</h1>
+  <h1>OpenAthlete Side Tools</h1>
   <nav id="nav" class="tabs hidden" style="margin:0">
     <button id="navEdit" class="active">Bearbeiten</button>
     <button id="navGarmin">Garmin-Import</button>
+    <button id="navPlan">Plan-Sync</button>
   </nav>
   <button id="quickBtn" class="small hidden" title="Neue Garmin-Aktivitäten seit dem letzten Import holen und danach deine Regeln anwenden">⟳ Neue Aktivitäten holen</button>
   <span id="quickMsg" class="muted hidden" style="font-size:12px"></span>
@@ -316,6 +317,63 @@
     </div>
   </section>
 
+  <!-- Plan-Sync: OpenAthlete-Plan → Garmin -->
+  <section id="planView" class="hidden">
+    <div id="psState" class="summary card">Lade Status …</div>
+    <div class="card">
+      <h2>Einstellungen</h2>
+      <div class="row">
+        <label class="inline"><input type="checkbox" id="psEnabled"> Plan-Sync aktiv (automatisch an Garmin übertragen)</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label>Übertragung
+          <select id="psMode">
+            <option value="structured">strukturiert (Schritte und Ziele auf der Uhr)</option>
+            <option value="text">als Text (ein Block, Plan in der Beschreibung)</option>
+          </select>
+        </label>
+        <label>Vorlaufzeit in Tagen <input type="number" id="psHorizon" min="1" max="60" step="1"></label>
+        <label>Namenszusatz <input type="text" id="psPrefix" maxlength="30" placeholder="z. B. OA: " style="width:140px"></label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label class="inline"><input type="checkbox" id="psRaces"> Rennen als Kalender-Events senden</label>
+        <label>Rennen-Vorlauf in Tagen (max. 365) <input type="number" id="psRaceHorizon" min="1" max="365"></label>
+        <label class="inline"><input type="checkbox" id="psSwimGauge"> „Schwimmgometer“ als Schwimmen senden</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label>Prüfen alle (Minuten) <input type="number" id="psCheck" min="5" max="240"></label>
+        <label>Täglich voller Abgleich um <input type="text" id="psDaily" maxlength="5" placeholder="03:00" style="width:80px"></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="psSave">Einstellungen speichern</button>
+        <button id="psPreview">Vorschau (nichts senden)</button>
+        <button id="psRun">Jetzt synchronisieren</button>
+        <span id="psMsg" class="muted"></span>
+      </div>
+      <div class="hint" style="margin-top:8px">
+        Sportarten: Laufen → Laufen, Rad/Velomobil → Rad, Schwimmen → Schwimmen, Kraft/Rumpfkraft → Krafttraining,
+        alles Übrige → Cardio. In Garmin wird nur geändert oder entfernt, was dieses Tool selbst angelegt hat und was aus dem Plan
+        oder dem Zeitfenster fällt. Rennen nimmt Garmin nur bis ein Jahr im Voraus an. Der automatische Abgleich läuft,
+        solange die OpenAthlete-Anmeldung gültig bleibt (Refresh-Token wird in <code>/data</code> gespeichert).
+      </div>
+    </div>
+    <div class="card">
+      <h2>Vorschau / Ergebnis</h2>
+      <div id="psResult" class="muted">Noch nichts ausgeführt.</div>
+      <div class="tablewrap hidden" id="psResultWrap" style="margin-top:8px;max-height:420px">
+        <table>
+          <thead><tr><th>Datum</th><th>Name</th><th>Sport</th><th>Modus</th><th>Aktion</th><th>Ergebnis</th></tr></thead>
+          <tbody id="psRows"></tbody>
+        </table>
+      </div>
+      <div id="psWarn" class="err" style="margin-top:8px"></div>
+    </div>
+    <div class="card">
+      <h2>In Garmin verwaltet</h2>
+      <div id="psTracked" class="muted">–</div>
+    </div>
+  </section>
+
   <!-- Editor -->
   <section id="app" class="hidden">
     <div class="card">
@@ -510,11 +568,12 @@ async function api(method, url, body) {
 // --------------------------------------------------------------------------
 // Anmeldung
 // --------------------------------------------------------------------------
-let view = 'edit'; // 'edit' | 'garmin'
+let view = 'edit'; // 'edit' | 'garmin' | 'plan'
 function showLogin() {
   $('login').classList.remove('hidden');
   $('app').classList.add('hidden');
   $('garminView').classList.add('hidden');
+  $('planView').classList.add('hidden');
   $('nav').classList.add('hidden');
   $('logoutBtn').classList.add('hidden');
   $('quickBtn').classList.add('hidden');
@@ -535,9 +594,12 @@ function setView(v) {
   view = v;
   $('navEdit').classList.toggle('active', v === 'edit');
   $('navGarmin').classList.toggle('active', v === 'garmin');
+  $('navPlan').classList.toggle('active', v === 'plan');
   $('app').classList.toggle('hidden', v !== 'edit');
   $('garminView').classList.toggle('hidden', v !== 'garmin');
+  $('planView').classList.toggle('hidden', v !== 'plan');
   if (v === 'garmin') startGarminPoll(); else stopGarminPoll();
+  if (v === 'plan') loadPlanStatus().catch((e) => { planMsg(e.message, 'err'); });
 }
 
 $('loginForm').addEventListener('submit', async (e) => {
@@ -569,6 +631,7 @@ async function init() {
   renderRules();
   await loadActivities();
   if (autoQuick()) startQuick(true); else checkQuickRunning();
+  loadPlanStatus().catch(() => {});
 }
 
 async function loadActivities() {
@@ -937,6 +1000,134 @@ function startGarminPoll() {
 function stopGarminPoll() { if (gTimer) clearInterval(gTimer); gTimer = null; }
 $('navEdit').addEventListener('click', () => setView('edit'));
 $('navGarmin').addEventListener('click', () => setView('garmin'));
+$('navPlan').addEventListener('click', () => setView('plan'));
+
+// --------------------------------------------------------------------------
+// Plan-Sync: OpenAthlete-Plan → Garmin-Workouts und Rennen
+// --------------------------------------------------------------------------
+const PS_ACTION = {
+  'create-workout': 'anlegen', 'update-workout': 'ändern', 'move-workout': 'verschieben',
+  'schedule-workout': 'planen', 'delete-workout': 'entfernen',
+  'create-race': 'Rennen anlegen', 'update-race': 'Rennen ändern', 'delete-race': 'Rennen entfernen',
+};
+let psLoaded = false;
+
+function planMsg(text, cls) {
+  const el = $('psMsg');
+  el.textContent = text || '';
+  el.className = cls || 'muted';
+}
+function fillPlanSettings(s) {
+  if (!s) return;
+  $('psEnabled').checked = s.enabled === true;
+  $('psMode').value = s.mode === 'text' ? 'text' : 'structured';
+  $('psHorizon').value = s.horizonDays;
+  $('psPrefix').value = s.namePrefix || '';
+  $('psRaces').checked = s.includeRaces !== false;
+  $('psRaceHorizon').value = s.raceHorizonDays;
+  $('psSwimGauge').checked = s.swimGaugeAsSwim !== false;
+  $('psCheck').value = s.checkMinutes;
+  $('psDaily').value = s.dailyTime || '03:00';
+}
+function readPlanSettings() {
+  return {
+    enabled: $('psEnabled').checked,
+    mode: $('psMode').value,
+    horizonDays: Number($('psHorizon').value) || 14,
+    namePrefix: $('psPrefix').value.trim(),
+    includeRaces: $('psRaces').checked,
+    raceHorizonDays: Number($('psRaceHorizon').value) || 365,
+    swimGaugeAsSwim: $('psSwimGauge').checked,
+    checkMinutes: Number($('psCheck').value) || 15,
+    dailyTime: ($('psDaily').value || '03:00').trim(),
+  };
+}
+function renderPlanResult(rep) {
+  if (!rep) return;
+  $('psResult').innerHTML = '';
+  const when = rep.startedAt ? new Date(rep.startedAt).toLocaleString('de-AT') : '';
+  const title = rep.dryRun ? 'Vorschau' : 'Abgleich';
+  const head = document.createElement('div');
+  head.innerHTML = `<strong>${esc(title)}</strong> (${esc(rep.reason || '')}, ${esc(when)}) – Fenster ${esc(rep.window ? `${rep.window.from} bis ${rep.window.to}` : '–')}, `
+    + `${rep.plannedSessions ?? 0} geplante Sessions, ${rep.races ?? 0} Rennen, ${(rep.actions || []).length} Aktion(en)`
+    + (rep.errors && rep.errors.length ? `, <span class="err">${rep.errors.length} Fehler</span>` : '');
+  $('psResult').appendChild(head);
+  const rows = $('psRows');
+  rows.innerHTML = '';
+  for (const a of rep.actions || []) {
+    const tr = document.createElement('tr');
+    const okCls = a.ok === false ? 'err' : (a.ok === true ? 'ok' : 'muted');
+    tr.innerHTML = `<td class="date">${esc(a.date || '')}</td><td>${esc(a.name || a.id || '')}</td><td>${esc(a.sport || '')}</td>`
+      + `<td>${esc(a.mode || '')}</td><td>${esc(PS_ACTION[a.type] || a.type)}</td>`
+      + `<td class="${okCls}">${esc(a.result || '')}</td>`;
+    rows.appendChild(tr);
+  }
+  $('psResultWrap').classList.toggle('hidden', !(rep.actions || []).length);
+  $('psWarn').innerHTML = [...(rep.warnings || []), ...(rep.errors || [])].map((w) => `<div>⚠ ${esc(w)}</div>`).join('');
+}
+function renderPlan(st) {
+  fillPlanSettings(st.settings);
+  const s = st.settings || {};
+  const auth = st.auth && st.auth.connected
+    ? `<span class="ok">OpenAthlete verbunden</span> (${esc(st.auth.email || '')})`
+    : '<span class="err">Nicht mit OpenAthlete verbunden – bitte einmal anmelden</span>';
+  const gw = st.gatewayConfigured ? 'Garmin Gateway konfiguriert' : '<span class="err">GARMIN_GATEWAY_TOKEN fehlt</span>';
+  const lr = st.lastResult
+    ? `Letzter Lauf: ${new Date(st.lastResult.startedAt).toLocaleString('de-AT')} (${esc(st.lastResult.reason || '')}) – `
+      + `${st.lastResult.actions} Aktion(en)`
+      + (st.lastResult.errors && st.lastResult.errors.length ? `, <span class="err">Fehler: ${esc(st.lastResult.errors[0])}</span>` : ', <span class="ok">ohne Fehler</span>')
+    : 'Noch kein Lauf.';
+  $('psState').innerHTML = '<div class="stack">'
+    + `<div><strong>Status:</strong> ${s.enabled ? '<span class="ok">aktiv</span>' : 'aus'} · ${auth} · ${gw}</div>`
+    + `<div><strong>Einstellungen:</strong> ${s.mode === 'text' ? 'als Text' : 'strukturiert'}, ${s.horizonDays} Tage voraus, `
+    + `${s.includeRaces ? `Rennen bis ${s.raceHorizonDays} Tage` : 'keine Rennen'}, Prüfung alle ${s.checkMinutes} min, täglich um ${esc(s.dailyTime)}</div>`
+    + `<div>${lr}</div>`
+    + (st.busy ? '<div class="muted">Abgleich läuft …</div>' : '')
+    + '</div>';
+  const list = st.upcomingWorkouts || [];
+  const races = st.trackedRaceList || [];
+  let html = '';
+  if (list.length) {
+    html += '<div class="tablewrap" style="max-height:280px"><table><thead><tr><th>Datum</th><th>Workout</th><th>Modus</th><th>Garmin-IDs</th></tr></thead><tbody>'
+      + list.map((w) => `<tr><td class="date">${esc(w.date)}</td><td>${esc(w.name)}</td><td>${esc(w.mode)}</td><td class="muted">${esc(String(w.workoutId || ''))}${w.scheduleId ? ` / Termin ${esc(String(w.scheduleId))}` : ''}</td></tr>`).join('')
+      + '</tbody></table></div>';
+  } else html += '<div class="muted">Keine verwalteten Workouts.</div>';
+  if (races.length) {
+    html += '<div class="tablewrap" style="max-height:220px;margin-top:8px"><table><thead><tr><th>Datum</th><th>Rennen</th><th>Garmin-Event</th></tr></thead><tbody>'
+      + races.map((r) => `<tr><td class="date">${esc(r.date)}</td><td>${esc(r.name)}</td><td class="muted">#${esc(String(r.eventId || ''))}</td></tr>`).join('')
+      + '</tbody></table></div>';
+  }
+  $('psTracked').innerHTML = html;
+}
+async function loadPlanStatus() {
+  const st = await api('GET', '/api/plansync/status');
+  renderPlan(st);
+  if (!psLoaded && st.lastResult) {
+    psLoaded = true;
+  }
+  return st;
+}
+$('psSave').addEventListener('click', async () => {
+  planMsg('Speichere …');
+  try {
+    const st = await api('PUT', '/api/plansync/settings', readPlanSettings());
+    renderPlan(st);
+    planMsg('Gespeichert.', 'ok');
+  } catch (e) { planMsg(e.message, 'err'); }
+});
+async function planAction(kind) {
+  planMsg(kind === 'preview' ? 'Baue Vorschau …' : 'Synchronisiere …');
+  $('psPreview').disabled = true; $('psRun').disabled = true;
+  try {
+    const rep = await api('POST', kind === 'preview' ? '/api/plansync/preview' : '/api/plansync/run');
+    renderPlanResult(rep);
+    planMsg(rep.busy ? (rep.error || 'Es läuft bereits ein Abgleich.') : (rep.errors && rep.errors.length ? `${rep.errors.length} Fehler` : 'Fertig.'), rep.errors && rep.errors.length ? 'err' : 'ok');
+    await loadPlanStatus();
+  } catch (e) { planMsg(e.message, 'err'); }
+  finally { $('psPreview').disabled = false; $('psRun').disabled = false; }
+}
+$('psPreview').addEventListener('click', () => planAction('preview'));
+$('psRun').addEventListener('click', () => planAction('run'));
 
 function fmtDay(s) { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}`; }
 function countdown(iso) {

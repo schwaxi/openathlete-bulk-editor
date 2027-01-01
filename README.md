@@ -1,4 +1,7 @@
-# OpenAthlete Bulk Editor
+# OpenAthlete Bulk Editor (Side Tools)
+
+The UI is now titled **OpenAthlete Side Tools**: the bulk editor and Garmin history importer plus the new plan sync
+(planned OpenAthlete sessions and races to Garmin).
 
 An **unofficial** companion app for self-hosted [OpenAthlete](https://github.com/openathleteorg/openathlete):
 bulk-edit your activities and import your full Garmin history.
@@ -58,6 +61,20 @@ your Garmin Personal API key and reads Garmin's official Personal API), matched 
 - Sets the gear on the matching activities (by start time) and optionally takes over Garmin's default gear
 - Never replaces a default already set in OpenAthlete; re-running creates no duplicates
 
+**Plan sync (OpenAthlete → Garmin)**
+- Sends planned OpenAthlete sessions as Garmin workouts over the Garmin Gateway: either **structured**
+  (warm-up, repeats, intervals, cool-down with pace, power, heart rate, cadence targets) or **as text**
+  (one block over the planned duration with the whole description in the workout text)
+- Selectable look-ahead (default 14 days); races become Garmin calendar events (up to one year ahead, as Garmin requires)
+- Sport mapping: running → running, cycling/velomobile → cycling, swimming → swimming, strength → strength training,
+  everything else → cardio; sessions named “Schwimmgometer” can be sent as swimming (on by default)
+- Settings in the **Plan-Sync** tab: mode, look-ahead, race look-ahead, name prefix, check interval, daily full sync time (default 03:00)
+- **Preview** shows what would happen without sending anything; **Sync now** runs immediately
+- Everything stays in sync by itself: checks every N minutes, updates changed sessions in place, moves them when the date
+  changes and removes what this tool created when it leaves the plan or the window. State is kept in `data/plan-sync/state.json`
+- The OpenAthlete refresh token is stored in `data/plan-sync-auth.json` (mode 600) on login, so automatic sync keeps
+  working without a browser; the password is never stored
+
 ## How it works
 
 The editor logs in with your OpenAthlete account and uses **OpenAthlete's own API**,
@@ -65,7 +82,8 @@ the same endpoints the web app uses (`PATCH /event/:id`, `POST /provider/garmin-
 It never writes to the database directly, so OpenAthlete recalculates records and training
 load after a sport change, exactly as if you had edited the activity in the app.
 
-Your password is only used to obtain a token and is never stored. Tokens are kept in memory only.
+Your password is only used to obtain a token and is never stored. The short-lived session token (1 h) is kept in memory only;
+for the plan sync the rotated refresh token (30 days, renewed on every use) is kept in `data/plan-sync-auth.json` (mode 600).
 
 ## Installation
 
