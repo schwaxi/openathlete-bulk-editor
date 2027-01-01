@@ -468,10 +468,16 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
     }
     return Math.round(total);
   }
+  function withPrefix(prefix, name) {
+    const p = String(prefix || '').trim();
+    const n = String(name || '').trim();
+    return (p ? `${p} ` : '') + n;
+  }
+
   function buildWorkout(session, settings, ctx) {
     const gs = garminSportFor(session);
     const sportType = { ...GS[gs] };
-    const name = `${settings.namePrefix}${session.name || 'Training'}`.trim().slice(0, 70);
+    const name = withPrefix(settings.namePrefix, session.name || 'Training').slice(0, 70);
     const steps = Array.isArray(session.steps) ? session.steps : [];
     const baseDesc = String(session.description || '').trim();
     const stepText = steps.length ? describeSteps(steps, ctx).join('\n') : '';
@@ -529,9 +535,9 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
   function buildRace(race, settings) {
     const date = race.date;
     const sport = race.sport || '';
-    const prefix = settings.namePrefix || '';
+    const raceName = withPrefix(settings.namePrefix, race.name || 'Rennen').slice(0, 70);
     const payload = {
-      eventName: `${prefix}${race.name || 'Rennen'}`.trim().slice(0, 70),
+      eventName: raceName,
       date,
       eventType: RACE_TYPE_MAP[sport] || 'multi_sport',
       eventPrivacy: { label: 'PRIVATE', isShareable: false, isDiscoverable: false },
@@ -539,7 +545,7 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
       location: String(race.location || ''),
       note: String(race.description || '').slice(0, 1900),
       eventTimeLocal: { startTimeHhMm: race.time || '09:00', timeZoneId: TZ },
-      name: `${prefix}${race.name || 'Rennen'}`.trim().slice(0, 70),
+      name: raceName,
     };
     if (race.goalDistance > 0) {
       payload.completionTarget = { value: round(race.goalDistance / 1000, 2), unit: 'kilometer', unitType: 'distance' };

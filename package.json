@@ -1,6 +1,6 @@
 {
   "name": "openathlete-side-tools",
-  "version": "1.7.0",
+  "version": "1.7.1",
   "description": "OpenAthlete Side Tools: bulk editor, Garmin history importer and plan sync for self-hosted OpenAthlete",
   "main": "app/server.js",
   "private": true,
