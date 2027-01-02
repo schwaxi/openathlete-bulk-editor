@@ -291,6 +291,7 @@ Im Tab **Plan-Sync** überträgt das Tool geplante OpenAthlete-Einheiten als Gar
 - **Vorschau** zeigt alle Aktionen, ohne etwas zu senden; **Jetzt synchronisieren** führt sie sofort aus.
 - In Garmin wird nur geändert oder entfernt, was dieses Tool selbst angelegt hat, und nur, wenn es aus dem Plan oder dem Zeitfenster fällt.
 - Der Refresh-Token für die OpenAthlete-Anmeldung wird beim Anmelden in `/data/plan-sync-auth.json` gespeichert (Rechte 600); das Passwort wird nie gespeichert. Läuft die Anmeldung ab (30 Tage ohne Nutzung), einfach im Tool neu anmelden.
+- **Angemeldet bleiben:** Die Browser-Sitzung liegt in `/data/session.json` (nur der SHA-256-Hash des Cookies, Rechte 600) und ist 90 Tage gültig – Container-Neustarts und Updates melden dich also nicht mehr aus. Die gespeicherte Anmeldung wird automatisch erneuert, solange der Container läuft.
 ## Gut zu wissen
 
 - **Erst ausprobieren:** Teste die erste Änderung an ein, zwei Aktivitäten und
@@ -300,7 +301,7 @@ Im Tab **Plan-Sync** überträgt das Tool geplante OpenAthlete-Einheiten als Gar
 - **Namen** dürfen höchstens 100 Zeichen lang sein (Vorgabe von OpenAthlete).
 - **Rückgängig** gilt für den letzten Lauf und wird im Browser gespeichert.
   Aus einem anderen Browser geht es nicht.
-- **Neu anmelden** musst du nach einem Neustart des Containers.
+- **Angemeldet bleiben:** Nach dem ersten Anmelden musst du dich nicht noch einmal anmelden – auch nicht nach einem Neustart oder Update des Containers. Abmelden im Tool beendet nur die Browser-Sitzung; die gespeicherte Anmeldung für den Plan-Sync bleibt bestehen, bis die Anmeldung in OpenAthlete abläuft (dann einmal neu anmelden).
 - **Updates:** Mit kopierten Dateien nutzt der Editor das offizielle Node.js-Image.
   Neue Editor-Versionen kopierst du dann selbst. Mit dem fertigen Image von GitHub
   kommen sie beim „Update Stack“ automatisch. Baut OpenAthlete seine Schnittstelle bei einem

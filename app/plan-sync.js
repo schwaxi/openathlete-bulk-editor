@@ -199,8 +199,8 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
     access = accessToken ? { token: accessToken, exp: Date.now() + 50 * 60 * 1000 } : null;
     if (refreshToken) writeJson(authFile, { refreshToken, email: email || '', savedAt: new Date().toISOString() }, 0o600);
   }
-  async function oaToken() {
-    if (access && access.exp > Date.now() + 60000) return access.token;
+  async function oaToken(force = false) {
+    if (!force && access && access.exp > Date.now() + 60000) return access.token;
     const stored = storedAuth();
     if (!stored) throw new PlanSyncError('auth', 'Nicht mit OpenAthlete verbunden. Bitte im Side-Tool anmelden.');
     const r = await apiFetch('POST', '/auth/refresh-token', { body: { refreshToken: stored.refreshToken } });
@@ -888,6 +888,11 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
   }
   function startScheduler() {
     const tick = async () => {
+      // Anmeldung warm halten: solange der Container läuft, bleibt die gespeicherte
+      // OpenAthlete-Anmeldung gültig (Refresh-Token wird regelmäßig erneuert).
+      if (storedAuth()) {
+        try { await oaToken(); } catch { /* Ablauf wird beim nächsten Zugriff gemeldet */ }
+      }
       const s = loadSettings();
       if (!s.enabled) return;
       const now = new Date();
@@ -925,7 +930,7 @@ function createPlanSync({ dataDir, apiFetch, apiError }) {
     };
   }
 
-  return { status, loadSettings, saveSettings, runSync, startScheduler, saveLogin };
+  return { status, loadSettings, saveSettings, runSync, startScheduler, saveLogin, oaToken };
 }
 
 module.exports = { createPlanSync };

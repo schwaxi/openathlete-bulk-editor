@@ -22,26 +22,79 @@ const LOG_FILE = path.join(DATA_DIR, 'aenderungen.log');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 // ---------------------------------------------------------------------------
-// Sitzungen (nur im Speicher; nach Neustart des Containers neu anmelden)
+// Sitzungen: bleiben über Container-Neustarts und Updates erhalten.
+// In /data/session.json liegt nur der SHA-256-Hash der Sitzungs-ID (Cookie),
+// die OpenAthlete-Tokens selbst verwaltet der Plan-Sync zentral in
+// /data/plan-sync-auth.json – so gibt es nur eine Refresh-Kette.
 // ---------------------------------------------------------------------------
-const sessions = new Map(); // sid -> { accessToken, refreshToken, email, lastUsed }
-const SESSION_IDLE_MS = 12 * 60 * 60 * 1000;
+const sessions = new Map(); // sidHash -> { email, createdAt, lastUsed }
+const SESSION_IDLE_MS = 90 * 24 * 60 * 60 * 1000; // 90 Tage ohne Nutzung
+const SESSION_FILE = path.join(DATA_DIR, 'session.json');
+const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
+let lastSessionSave = 0;
+
+function loadSessions() {
+  try {
+    const j = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'));
+    for (const s of Array.isArray(j.sessions) ? j.sessions : []) {
+      if (s && typeof s.sidHash === 'string' && s.sidHash.length === 64) {
+        sessions.set(s.sidHash, {
+          email: String(s.email || ''),
+          createdAt: Number(s.createdAt) || Date.now(),
+          lastUsed: Number(s.lastUsed) || Date.now(),
+        });
+      }
+    }
+  } catch {
+    /* noch keine gespeicherten Sitzungen */
+  }
+}
+
+function saveSessions() {
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const list = [...sessions].map(([sidHash, s]) => ({ sidHash, email: s.email, createdAt: s.createdAt, lastUsed: s.lastUsed }));
+    fs.writeFileSync(SESSION_FILE, JSON.stringify({ sessions: list }, null, 2), { mode: 0o600 });
+    try {
+      fs.chmodSync(SESSION_FILE, 0o600);
+    } catch {
+      /* egal */
+    }
+    lastSessionSave = Date.now();
+  } catch (e) {
+    console.error('Sitzung konnte nicht gespeichert werden:', e.message);
+  }
+}
+
+loadSessions();
 
 setInterval(() => {
   const now = Date.now();
-  for (const [sid, s] of sessions) {
-    if (now - s.lastUsed > SESSION_IDLE_MS) sessions.delete(sid);
+  let changed = false;
+  for (const [sidHash, s] of sessions) {
+    if (now - s.lastUsed > SESSION_IDLE_MS) {
+      sessions.delete(sidHash);
+      changed = true;
+    }
   }
+  if (changed) saveSessions();
 }, 60 * 60 * 1000).unref();
 
 function getSession(req) {
   const cookie = req.headers.cookie || '';
   const m = cookie.match(/(?:^|;\s*)oaed_sid=([a-f0-9]{64})/);
   if (!m) return null;
-  const s = sessions.get(m[1]);
+  const sidHash = sha256(m[1]);
+  const s = sessions.get(sidHash);
   if (!s) return null;
+  if (Date.now() - s.lastUsed > SESSION_IDLE_MS) {
+    sessions.delete(sidHash);
+    saveSessions();
+    return null;
+  }
   s.lastUsed = Date.now();
-  s.sid = m[1];
+  s.sidHash = sidHash;
+  if (Date.now() - lastSessionSave > 5 * 60 * 1000) saveSessions();
   return s;
 }
 
@@ -67,21 +120,26 @@ async function apiFetch(method, urlPath, { body, token } = {}) {
   return { status: res.status, ok: res.ok, data };
 }
 
-async function refresh(session) {
-  const r = await apiFetch('POST', '/auth/refresh-token', {
-    body: { refreshToken: session.refreshToken },
-  });
-  if (!r.ok || !r.data || !r.data.accessToken) return false;
-  session.accessToken = r.data.accessToken;
-  if (r.data.refreshToken) session.refreshToken = r.data.refreshToken;
-  return true;
-}
-
-// API-Aufruf mit Anmeldung; bei abgelaufenem Token einmal erneuern
+// API-Aufruf mit Anmeldung; bei abgelaufenem Token einmal erneuern.
+// Die Tokens und die Refresh-Kette liegen beim Plan-Sync (/data/plan-sync-auth.json),
+// damit sich Browser-Sitzung und Hintergrund-Abgleich nicht gegenseitig die Tokens wegrotieren.
 async function authed(session, method, urlPath, body) {
-  let r = await apiFetch(method, urlPath, { body, token: session.accessToken });
-  if (r.status === 401 && (await refresh(session))) {
-    r = await apiFetch(method, urlPath, { body, token: session.accessToken });
+  let token;
+  try {
+    token = await planSync.oaToken();
+  } catch (e) {
+    console.error('Anmeldung nicht verfügbar (Token holen):', e.message);
+    return { status: 401, ok: false, data: { message: 'Bitte anmelden' } };
+  }
+  let r = await apiFetch(method, urlPath, { body, token });
+  if (r.status === 401) {
+    try {
+      token = await planSync.oaToken(true);
+    } catch (e) {
+      console.error('Anmeldung erneuern fehlgeschlagen:', e.message);
+      return { status: 401, ok: false, data: { message: 'Bitte anmelden' } };
+    }
+    r = await apiFetch(method, urlPath, { body, token });
   }
   return r;
 }
@@ -332,13 +390,10 @@ async function handle(req, res) {
       });
     }
     const sid = crypto.randomBytes(32).toString('hex');
-    sessions.set(sid, {
-      accessToken: r.data.accessToken,
-      refreshToken: r.data.refreshToken,
-      email,
-      lastUsed: Date.now(),
-    });
-    // Für den Plan-Sync (läuft ohne Browser weiter): Refresh-Token in /data ablegen
+    const now = Date.now();
+    sessions.set(sha256(sid), { email, createdAt: now, lastUsed: now });
+    saveSessions();
+    // Für Plan-Sync und Sitzungswiederherstellung: Refresh-Token in /data ablegen
     try {
       planSync.saveLogin(r.data.accessToken, r.data.refreshToken, email);
     } catch (e) {
@@ -351,7 +406,10 @@ async function handle(req, res) {
 
   if (p === '/api/logout' && req.method === 'POST') {
     const s = getSession(req);
-    if (s) sessions.delete(s.sid);
+    if (s && s.sidHash) {
+      sessions.delete(s.sidHash);
+      saveSessions();
+    }
     return send(res, 200, { ok: true }, {
       'Set-Cookie': 'oaed_sid=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0',
     });

@@ -91,8 +91,14 @@ the same endpoints the web app uses (`PATCH /event/:id`, `POST /provider/garmin-
 It never writes to the database directly, so OpenAthlete recalculates records and training
 load after a sport change, exactly as if you had edited the activity in the app.
 
-Your password is only used to obtain a token and is never stored. The short-lived session token (1 h) is kept in memory only;
-for the plan sync the rotated refresh token (30 days, renewed on every use) is kept in `data/plan-sync-auth.json` (mode 600).
+Your password is only used to obtain a token and is never stored. The short-lived access token (1 h) is kept in memory only;
+the rotated refresh token (30 days, renewed on every use) lives in `data/plan-sync-auth.json` (mode 600) and is the single
+token source for both the browser session and the background plan sync.
+
+**Stay logged in:** the browser session is stored in `data/session.json` (only the SHA-256 hash of the session cookie,
+mode 600) and the cookie is valid for 90 days, so container restarts and updates no longer log you out. The scheduler keeps
+the stored OpenAthlete login fresh by renewing its refresh token regularly. If the refresh token ever expires
+(no renewal possible), the login page appears once.
 
 ## Installation
 
@@ -164,7 +170,7 @@ Or run it directly: `cd app && OA_API_URL=http://localhost:3000 node server.js`.
 |---|---|---|
 | `OA_API_URL` | `http://api:3000` | OpenAthlete API, reachable from the editor container |
 | `PORT` | `8080` | Port inside the container |
-| `DATA_DIR` | `/data` (image) | Where rules, the change log, the import state, setup, the plan-sync state and the stored refresh token are kept |
+| `DATA_DIR` | `/data` (image) | Where rules, the change log, the import state, setup, the plan-sync state, the stored refresh token and the session file are kept |
 | `GARMIN_GATEWAY_URL` | `http://garmin-gateway:8080` | Address of the Garmin Gateway |
 | `GARMIN_GATEWAY_TOKEN` | – (required for names sync) | Bearer token of the gateway |
 | `GARMIN_ACCOUNT` | `default` | Account name inside the gateway |
